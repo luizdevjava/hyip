@@ -1,0 +1,189 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  name            String?
+  password        String
+  role            UserRole @default(INVESTOR)
+  sponsorId       String?
+  sponsor         User?    @relation("SponsorRelation", fields: [sponsorId], references: [id])
+  referrals       User[]   @relation("SponsorRelation")
+  balance         Float    @default(0)
+  totalInvested   Float    @default(0)
+  totalWithdrawn  Float    @default(0)
+  totalEarned     Float    @default(0)
+  referralEarnings Float   @default(0)
+  active          Boolean  @default(true)
+  emailVerified   Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  investments     Investment[]
+  transactions    Transaction[]
+  withdrawals     Withdrawal[]
+  dailyProfits    DailyProfit[]
+  referralEarnings ReferralEarning[]
+
+  @@map("users")
+}
+
+model InvestmentPlan {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  minAmount   Float
+  maxAmount   Float
+  dailyProfit Float // Percentage
+  duration    Int    // Days
+  active      Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  investments Investment[]
+
+  @@map("investment_plans")
+}
+
+model Investment {
+  id         String   @id @default(cuid())
+  userId     String
+  planId     String
+  amount     Float
+  dailyProfit Float
+  duration   Int
+  startDate  DateTime @default(now())
+  endDate    DateTime
+  active     Boolean  @default(true)
+  totalEarned Float   @default(0)
+  lastProfitDate DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan       InvestmentPlan @relation(fields: [planId], references: [id])
+  dailyProfits DailyProfit[]
+
+  @@map("investments")
+}
+
+model Transaction {
+  id            String           @id @default(cuid())
+  userId        String
+  type          TransactionType
+  amount        Float
+  description   String?
+  status        TransactionStatus @default(PENDING)
+  txHash        String? // For blockchain transactions
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+}
+
+model Withdrawal {
+  id            String             @id @default(cuid())
+  userId        String
+  amount        Float
+  address       String? // Crypto address or bank details
+  status        WithdrawalStatus   @default(PENDING)
+  processedAt   DateTime?
+  processedBy   String?
+  rejectionReason String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("withdrawals")
+}
+
+model DailyProfit {
+  id            String   @id @default(cuid())
+  userId        String
+  investmentId  String
+  amount        Float
+  percentage    Float
+  date          DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  investment    Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, investmentId, date])
+  @@map("daily_profits")
+}
+
+model ReferralEarning {
+  id            String   @id @default(cuid())
+  userId        String // Who earned the commission
+  referralId    String // Who generated the commission (the referred user)
+  investmentId  String?
+  amount        Float
+  percentage    Float
+  level         Int      // Referral level (1, 2, 3, etc.)
+  date          DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("referral_earnings")
+}
+
+model SystemSettings {
+  id                        String   @id @default(cuid())
+  minDepositAmount          Float    @default(10)
+  minWithdrawalAmount       Float    @default(20)
+  withdrawalFee             Float    @default(0)
+  referralLevels            Int      @default(5)
+  referralLevel1Percentage  Float    @default(10)
+  referralLevel2Percentage  Float    @default(5)
+  referralLevel3Percentage  Float    @default(3)
+  referralLevel4Percentage  Float    @default(2)
+  referralLevel5Percentage  Float    @default(1)
+  autoWithdrawal            Boolean  @default(false)
+  maintenanceMode           Boolean  @default(false)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+enum UserRole {
+  ADMIN
+  INVESTOR
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  PROFIT
+  REFERRAL
+  BONUS
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
